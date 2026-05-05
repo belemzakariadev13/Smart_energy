@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Assistant SMART-Energy</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#ec5b13",
+            "background-light": "#f8f6f6",
+            "background-dark": "#221610",
+            "sidebar": "#ffffff",
+            "sidebar-text": "#333333",
+            "sidebar-hover": "#f0f0f0",
+            "chat-bg": "#f8f6f6",
+            "message-user": "#ec5b13",
+            "message-bot": "#ffffff",
+            "accent": "#ec5b13",
+            "border-color": "#e0e0e0"
+          },
+          fontFamily: {
+            "display": ["Public Sans", "sans-serif"]
+          },
+          borderRadius: {"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px"},
+        },
+      },
+    }
+  </script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<style>
+    body { font-family: 'Public Sans', sans-serif; }
+    .typing-dots {
+      display: inline-flex;
+      gap: 0.35rem;
+      align-items: center;
+      justify-content: center;
+    }
+    .typing-dots span {
+      width: 0.45rem;
+      height: 0.45rem;
+      border-radius: 9999px;
+      background: #ec5b13;
+      opacity: 0.3;
+      animation: typing-dot 1s infinite ease-in-out;
+    }
+    .typing-dots span:nth-child(2) {
+      animation-delay: 0.2s;
+    }
+    .typing-dots span:nth-child(3) {
+      animation-delay: 0.4s;
+    }
+    @keyframes typing-dot {
+      0%, 80%, 100% { opacity: 0.3; transform: translateY(0); }
+      40% { opacity: 1; transform: translateY(-4px); }
+    }
+  </style>
+</head>
+<body class="bg-background-light text-gray-800 h-screen flex overflow-hidden">
+<!-- Sidebar -->
+<aside class="w-64 bg-sidebar border-r border-border-color flex flex-col justify-between hidden md:flex shrink-0">
+<div class="flex flex-col h-full overflow-y-auto">
+<!-- Header -->
+<div class="p-4 border-b border-border-color flex items-center gap-3">
+<div class="bg-primary text-white p-2 rounded-lg">
+<span class="material-symbols-outlined" data-icon="bolt">bolt</span>
+</div>
+<h1 class="font-bold text-lg text-sidebar-text">SMART-Energy</h1>
+</div>
+<!-- New Audit Button -->
+<div class="p-4">
+<button id="new-chat-btn" class="w-full flex items-center justify-center gap-2 bg-primary text-white py-2 px-4 rounded-lg font-medium hover:bg-opacity-90 transition-colors">
+<span class="material-symbols-outlined" data-icon="add">add</span>
+          New
+        </button>
+</div>
+<!-- History -->
+<div class="flex-1 overflow-y-auto px-2">
+<div class="mb-4">
+<h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wider px-3 mb-2">Historique</h3>
+<ul id="chat-history-list" class="space-y-1">
+<!-- Chat history items are rendered here -->
+</ul>
+</div>
+</div>
+</div>
+<!-- Module Selector -->
+<div class="p-4 border-t border-border-color">
+<div class="relative">
+<select id="module-select" class="w-full appearance-none bg-sidebar-hover border-none text-sm text-sidebar-text py-2 pl-3 pr-8 rounded-md focus:ring-1 focus:ring-primary">
+<option value="smart_energy">SMART-Energy V2.1</option>
+<option value="smart_energy_fast">SMART-Energy Fast</option>
+<option value="smart_vision">SMART-Vision</option>
+</select>
+<span class="material-symbols-outlined absolute right-2 top-2 text-gray-500 pointer-events-none" data-icon="expand_more">expand_more</span>
+</div>
+</div>
+</aside>
+<!-- Main Chat Area -->
+<main class="flex-1 flex flex-col bg-chat-bg relative">
+<!-- Mobile Header -->
+<header class="md:hidden flex items-center justify-between p-4 bg-white border-b border-border-color">
+<button class="text-gray-600">
+<span class="material-symbols-outlined" data-icon="menu">menu</span>
+</button>
+<h1 class="font-bold text-lg">SMART-Energy</h1>
+<button class="text-gray-600">
+<span class="material-symbols-outlined" data-icon="add">add</span>
+</button>
+</header>
+<!-- Chat Messages -->
+<div id="chat-messages" class="flex-1 overflow-y-auto p-4 md:p-8 space-y-8 scroll-smooth pb-72" style="scroll-padding-bottom: 18rem;">
+</div>
+<!-- Floating Input Area -->
+<div id="prompt-area" class="absolute bottom-0 left-0 right-0 p-4 md:p-6 bg-gradient-to-t from-chat-bg via-chat-bg to-transparent">
+<div class="max-w-4xl mx-auto relative">
+<div class="bg-white rounded-2xl shadow-md border border-gray-200 flex flex-col p-2 focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-all">
+<textarea id="chat-input" class="w-full resize-none border-none bg-transparent px-3 py-3 text-sm focus:ring-0 text-gray-800 placeholder-gray-400 max-h-32 overflow-y-auto" placeholder="Posez une question sur vos données énergétiques..." rows="1"></textarea>
+<div class="flex items-center justify-between mt-2 px-2">
+<div class="flex items-center gap-1">
+<button class="p-2 text-gray-400 hover:text-primary rounded-lg hover:bg-gray-50 transition-colors tooltip-trigger" title="Uploader un fichier">
+<span class="material-symbols-outlined text-[20px]" data-icon="attach_file">attach_file</span>
+</button>
+<button class="p-2 text-gray-400 hover:text-primary rounded-lg hover:bg-gray-50 transition-colors" title="Ajouter une image">
+<span class="material-symbols-outlined text-[20px]" data-icon="image">image</span>
+</button>
+</div>
+<div class="flex items-center gap-2">
+<button class="p-2 text-gray-400 hover:text-primary rounded-lg hover:bg-gray-50 transition-colors" title="Dictée vocale">
+<span class="material-symbols-outlined text-[20px]" data-icon="mic">mic</span>
+</button>
+<button id="send-btn" class="bg-primary hover:bg-opacity-90 text-white p-2 rounded-xl transition-colors shadow-sm flex items-center justify-center">
+<span class="material-symbols-outlined text-[20px]" data-icon="send">send</span>
+</button>
+</div>
+</div>
+</div>
+<div class="text-center mt-2 text-[11px] text-gray-400">
+          Assistant SMART-Energy peut faire des erreurs. Vérifiez les données importantes.
+        </div>
+</div>
+</div>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const chatInput = document.getElementById('chat-input');
+    const sendBtn = document.getElementById('send-btn');
+    const chatMessages = document.getElementById('chat-messages');
+    const historyList = document.getElementById('chat-history-list');
+    const newChatBtn = document.getElementById('new-chat-btn');
+    const promptArea = document.getElementById('prompt-area');
+    const moduleSelect = document.getElementById('module-select');
+
+    const STORAGE_KEY = 'smart_energy_chat_sessions';
+    let sessions = [];
+    let currentSessionId = null;
+
+    function generateId() {
+        return `session-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+    }
+
+    function loadSessions() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            sessions = raw ? JSON.parse(raw) : [];
+        } catch (error) {
+            sessions = [];
+        }
+        if (!sessions.length) {
+            sessions = [{
+                id: generateId(),
+                title: 'new',
+                messages: []
+            }];
+        }
+        currentSessionId = sessions[0].id;
+        saveSessions();
+    }
+
+    function saveSessions() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+    }
+
+    function getCurrentSession() {
+        return sessions.find((session) => session.id === currentSessionId) || sessions[0];
+    }
+
+    function renderHistory() {
+        historyList.innerHTML = '';
+        sessions.forEach((session) => {
+            const item = document.createElement('li');
+            const isActive = session.id === currentSessionId;
+            item.innerHTML = `
+                <a href="#" class="flex items-center gap-2 px-3 py-2 text-sm rounded-md transition-colors ${isActive ? 'bg-sidebar-hover text-primary font-semibold' : 'text-sidebar-text hover:bg-sidebar-hover'}">
+                    <span class="material-symbols-outlined text-gray-500 text-sm" data-icon="chat_bubble">chat_bubble</span>
+                    <span class="truncate">${session.title}</span>
+                </a>
+            `;
+            item.querySelector('a').addEventListener('click', (event) => {
+                event.preventDefault();
+                if (currentSessionId !== session.id) {
+                    currentSessionId = session.id;
+                    renderHistory();
+                    renderCurrentSession();
+                }
+            });
+            historyList.appendChild(item);
+        });
+    }
+
+    function updateChatPadding() {
+        const promptHeight = promptArea ? promptArea.offsetHeight + 20 : 280;
+        chatMessages.style.paddingBottom = `${promptHeight}px`;
+        chatMessages.style.scrollPaddingBottom = `${promptHeight}px`;
+    }
+
+    function clearChat() {
+        chatMessages.innerHTML = '';
+    }
+
+    function createMessageElement(htmlContent, isUser = false) {
+        const container = document.createElement('div');
+        container.className = isUser ? 'flex gap-4 max-w-4xl mx-auto flex-row-reverse w-full' : 'flex gap-4 max-w-4xl mx-auto w-full';
+        container.innerHTML = `
+            <div class="w-8 h-8 rounded-full ${isUser ? 'bg-gray-300 text-gray-600' : 'bg-primary text-white'} flex items-center justify-center shrink-0 mt-1">
+                <span class="material-symbols-outlined text-sm">${isUser ? 'person' : 'bolt'}</span>
+            </div>
+            <div class="flex-1 ${isUser ? 'flex justify-end' : ''}">
+                <div class="${isUser ? 'bg-primary text-white' : 'bg-message-bot text-gray-800'} p-4 rounded-xl shadow-sm border border-border-color ${isUser ? 'rounded-tr-none' : 'rounded-tl-none'} max-w-[80%]">
+                    ${htmlContent}
+                </div>
+            </div>
+        `;
+        return container;
+    }
+
+    function createTypingMessage() {
+        const typingHtml = `
+            <div class="typing-dots">
+                <span></span>
+                <span></span>
+                <span></span>
+            </div>
+        `;
+        return createMessageElement(typingHtml, false);
+    }
+
+    function renderCurrentSession() {
+        clearChat();
+        const session = getCurrentSession();
+        if (!session.messages.length) {
+            addSystemMessage('Bonjour ! Je suis l\'assistant SMART-Energy. Posez-moi des questions sur vos données énergétiques, ou demandez-moi de générer un schéma d\'installation (ex: solaire, CVC).');
+            return;
+        }
+        session.messages.forEach((message) => {
+            if (message.role === 'user') {
+                displayUserMessage(message.text, false);
+            } else {
+                displayBotMessage(message.text, message.type || 'text', message.imageUrl || null, false);
+            }
+        });
+    }
+
+    function updateSessionTitle(text) {
+        const session = getCurrentSession();
+        if (session && ['new', 'Nouvelle conversation'].includes(session.title) && text) {
+            session.title = text.length > 30 ? `${text.slice(0, 30)}...` : text;
+            saveSessions();
+            renderHistory();
+        }
+    }
+
+    function addMessageToSession(message) {
+        const session = getCurrentSession();
+        session.messages.push(message);
+        saveSessions();
+    }
+
+    function addSystemMessage(text) {
+        const msgDiv = createMessageElement(`<p class="text-gray-800 leading-relaxed">${text}</p>`, false);
+        chatMessages.appendChild(msgDiv);
+        msgDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
+        updateChatPadding();
+    }
+
+    function displayUserMessage(text, save = true) {
+        const msgDiv = createMessageElement(`<p>${text}</p>`, true);
+        chatMessages.appendChild(msgDiv);
+        msgDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
+        updateChatPadding();
+        if (save) addMessageToSession({ role: 'user', text });
+    }
+
+    function displayBotMessage(content, type = 'text', imageUrl = null, sources = [], save = true) {
+        let html = `<p class="text-gray-800 leading-relaxed">${content}</p>`;
+        if (type === 'image' && imageUrl) {
+            html += `
+                <div class="mt-4 relative group rounded-lg overflow-hidden border border-border-color">
+                    <img src="${imageUrl}" alt="Generated Image" class="w-full h-auto" />
+                </div>`;
+        }
+        if (sources && sources.length) {
+            html += `<div class="mt-3 flex flex-wrap gap-2 text-xs text-gray-600">`;
+            sources.forEach((source) => {
+                const safeSource = source.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                html += `<a href="${safeSource}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-gray-100 border border-gray-200 text-blue-600 hover:text-blue-800 hover:bg-gray-50">${safeSource}</a>`;
+            });
+            html += `</div>`;
+        }
+        const msgDiv = createMessageElement(html, false);
+        chatMessages.appendChild(msgDiv);
+        msgDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
+        updateChatPadding();
+        if (save) addMessageToSession({ role: 'assistant', text: content, type, imageUrl, sources });
+    }
+
+    function createNewChat() {
+        const newSession = {
+            id: generateId(),
+            title: 'new',
+            messages: []
+        };
+        sessions.unshift(newSession);
+        currentSessionId = newSession.id;
+        saveSessions();
+        renderHistory();
+        renderCurrentSession();
+        chatInput.focus();
+    }
+
+    function updatePlaceholder() {
+        if (moduleSelect.value === 'smart_vision') {
+            chatInput.placeholder = "Entrez un prompt pour SMART-Vision (schéma, image, panneau solaire)...";
+        } else {
+            chatInput.placeholder = "Posez une question sur vos données énergétiques...";
+        }
+    }
+
+    async function handleSend() {
+        const text = chatInput.value.trim();
+        if (!text) return;
+
+        updateSessionTitle(text);
+        displayUserMessage(text);
+        chatInput.value = '';
+
+        const loadingMsg = createTypingMessage();
+        chatMessages.appendChild(loadingMsg);
+        loadingMsg.scrollIntoView({ behavior: 'smooth', block: 'end' });
+
+        try {
+            const res = await fetch('/api/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: text, module: moduleSelect.value })
+            });
+            const data = await res.json();
+            chatMessages.removeChild(loadingMsg);
+            displayBotMessage(data.content, data.type, data.image_url, data.sources || []);
+        } catch (error) {
+            console.error(error);
+            chatMessages.removeChild(loadingMsg);
+            displayBotMessage('Erreur de connexion au serveur.', 'text', null);
+        }
+    }
+
+    newChatBtn.addEventListener('click', createNewChat);
+    sendBtn.addEventListener('click', handleSend);
+    moduleSelect.addEventListener('change', updatePlaceholder);
+    chatInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            handleSend();
+        }
+    });
+
+    updatePlaceholder();
+    loadSessions();
+    renderHistory();
+    renderCurrentSession();
+    updateChatPadding();
+    window.addEventListener('resize', updateChatPadding);
+});
+</script>
+</body></html>

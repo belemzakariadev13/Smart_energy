@@ -1,0 +1,52 @@
+Documentation Complète API - Génération
+d'Images
+1. Présentation
+Cette API permet de générer des images à partir d'un prompt textuel en utilisant un modèle de
+diffusion. Elle est conçue pour être intégrée dans des applications web, mobiles ou systèmes
+automatisés.
+2. Endpoint
+URL: POST https://k2mar-mon-api-sd.hf.space/generate
+3. Paramètres de requête
+- prompt (string): description textuelle de l'image à générer
+- steps (int): nombre d'étapes de diffusion (qualité vs vitesse)
+4. Exemple JSON
+{
+"prompt": "modern solar panel installation on rooftop",
+"steps": 20
+}
+5. Réponse de l'API
+L'API retourne directement une image au format PNG. Le contenu est binaire et doit être
+sauvegardé dans un fichier.
+6. Exemple CURL
+curl -X POST https://k2mar-mon-api-sd.hf.space/generate -H "Content-Type: application/json" -d
+'{"prompt": "solar panel installation diagram", "steps": 20}' --output image.png
+7. Exemple Python
+import requests
+url = "https://k2mar-mon-api-sd.hf.space/generate"
+data = {
+"prompt": "solar panel installation diagram",
+"steps": 20}
+r = requests.post(url, json=data)
+with open("image.png", "wb") as f:
+f.write(r.content)
+8. Exemple JavaScript
+fetch(url, {
+method: "POST",
+headers: {"Content-Type": "application/json"},
+body: JSON.stringify({prompt, steps: 20})
+})
+.then(res => res.blob())
+.then(blob => {
+const img = URL.createObjectURL(blob);
+document.getElementById("img").src = img;
+});9. Intégration dans une application
+Cette API peut être intégrée dans : Web Apps, Mobile Apps, IoT, ESP32 dashboards, systèmes
+éducatifs hors ligne et plateformes IA.
+10. Performance et optimisation
+- steps élevés = meilleure qualité mais plus lent - prompts précis améliorent les résultats - requêtes
+simultanées possibles selon serveur
+11. Sécurité
+Il est recommandé d'ajouter une clé API pour limiter l'accès et éviter les abus.
+12. Améliorations possibles
+- ajout de styles (realistic, anime, sketch) - taille d'image configurable - streaming génération - auth
+JWT / API Key - cache des résultats
