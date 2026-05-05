@@ -47,10 +47,10 @@ class ChatRequest(BaseModel):
 def generate_image(prompt: str):
     """
     Appelle l'API de génération d'image SMART-Vision via endpoint_module.txt.
-    Retourne une URL data:image basée sur le PNG binaire reçu.
+    Retourne une URL data:image basée sur le PNG binaire reçu, ou un message d'erreur.
     """
     if not IMAGE_API_URL:
-        return None
+        return "Erreur: URL de l'API d'image non configurée."
 
     try:
         response = requests.post(
@@ -64,30 +64,29 @@ def generate_image(prompt: str):
         )
 
         if response.status_code != 200:
-            print(f"Erreur SMART-Vision API: {response.status_code} {response.text}")
-            return None
+            return f"Erreur API SMART-Vision: {response.status_code} {response.text[:200]}"
 
         if not response.content:
-            print("Erreur SMART-Vision API: réponse vide")
-            return None
+            return "Erreur API SMART-Vision: réponse vide."
 
         content_type = response.headers.get("Content-Type", "")
         if "image" not in content_type.lower():
-            print(f"SMART-Vision API a retourné un Content-Type inattendu: {content_type}")
-            return None
+            return f"Erreur API SMART-Vision: Content-Type inattendu: {content_type}"
 
         image_bytes = response.content
+    except requests.exceptions.Timeout:
+        return "Erreur: Timeout lors de la requête à l'API d'image (30s)."
+    except requests.exceptions.RequestException as e:
+        return f"Erreur de connexion à l'API d'image: {str(e)}"
     except Exception as e:
-        print(f"Exception SMART-Vision Image: {e}")
-        return None
+        return f"Erreur interne génération image: {str(e)}"
 
     try:
         import base64
         image_base64 = base64.b64encode(image_bytes).decode('utf-8')
         return f"data:image/png;base64,{image_base64}"
     except Exception as e:
-        print(f"Exception conversion image base64: {e}")
-        return None
+        return f"Erreur conversion base64: {str(e)}"
 
 def fallback_text_embedding(text: str, dimension: int = 384):
     text_bytes = text.encode('utf-8')
@@ -211,15 +210,16 @@ async def chat(request: ChatRequest):
 
         if module == "smart_vision":
             image_url = generate_image(user_message)
-            if image_url:
+            if image_url and image_url.startswith("data:image"):
                 return JSONResponse({
                     "type": "image",
                     "content": "Voici le schéma/image demandé :",
                     "image_url": image_url
                 })
+            error_msg = image_url if image_url else "Erreur inconnue lors de la génération d'image."
             return JSONResponse({
                 "type": "text",
-                "content": "Je suis désolé, je n'ai pas pu générer l'image SMART-Vision."
+                "content": f"Je suis désolé, je n'ai pas pu générer l'image SMART-Vision. {error_msg}"
             })
 
         # 1. Détection d'intention (Image vs Texte)
@@ -227,16 +227,17 @@ async def chat(request: ChatRequest):
         
         if intention == "IMAGE":
             image_url = generate_image(user_message)
-            if image_url:
+            if image_url and image_url.startswith("data:image"):
                 return JSONResponse({
                     "type": "image",
                     "content": "Voici le schéma/image demandé :",
                     "image_url": image_url
                 })
             else:
+                error_msg = image_url if image_url else "Erreur inconnue lors de la génération d'image."
                 return JSONResponse({
                     "type": "text",
-                    "content": "Je suis désolé, je n'ai pas pu générer l'image due à une erreur de l'API d'image."
+                    "content": f"Je suis désolé, je n'ai pas pu générer l'image due à une erreur de l'API d'image. {error_msg}"
                 })
         else:
             # 2B. Module 1: Génération de Texte (RAG Groq + Pinecone)
