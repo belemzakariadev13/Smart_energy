@@ -60,7 +60,7 @@ def generate_image(prompt: str):
                 "steps": IMAGE_API_STEPS
             },
             headers={"Content-Type": "application/json"},
-            timeout=30
+            timeout=600
         )
 
         if response.status_code != 200:
@@ -75,7 +75,7 @@ def generate_image(prompt: str):
 
         image_bytes = response.content
     except requests.exceptions.Timeout:
-        return "Erreur: Timeout lors de la requête à l'API d'image (30s)."
+        return "Erreur: Timeout lors de la requête à l'API d'image (10 min)."
     except requests.exceptions.RequestException as e:
         return f"Erreur de connexion à l'API d'image: {str(e)}"
     except Exception as e:
