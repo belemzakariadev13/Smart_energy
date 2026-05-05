@@ -60,6 +60,22 @@
       0%, 80%, 100% { opacity: 0.3; transform: translateY(0); }
       40% { opacity: 1; transform: translateY(-4px); }
     }
+    /* Styles for lists in bot messages */
+    .bot-message-content ul, .bot-message-content ol {
+      margin-left: 1rem;
+      margin-bottom: 1rem;
+      padding-left: 1rem;
+    }
+    .bot-message-content li {
+      margin-bottom: 0.5rem;
+      line-height: 1.6;
+    }
+    .bot-message-content ul {
+      list-style-type: disc;
+    }
+    .bot-message-content ol {
+      list-style-type: decimal;
+    }
   </style>
 </head>
 <body class="bg-background-light text-gray-800 h-screen flex overflow-hidden">
@@ -241,14 +257,23 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function createTypingMessage() {
-        const typingHtml = `
-            <div class="typing-dots">
-                <span></span>
-                <span></span>
-                <span></span>
+        const container = document.createElement('div');
+        container.className = 'flex gap-4 max-w-4xl mx-auto w-full';
+        container.innerHTML = `
+            <div class="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center shrink-0 mt-1">
+                <span class="material-symbols-outlined text-sm">bolt</span>
+            </div>
+            <div class="flex-1">
+                <div class="bg-transparent text-gray-800 p-4 rounded-xl border border-transparent max-w-[80%] shadow-none">
+                    <div class="typing-dots">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </div>
+                </div>
             </div>
         `;
-        return createMessageElement(typingHtml, false);
+        return container;
     }
 
     function renderCurrentSession() {
@@ -289,7 +314,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function addSystemMessage(text) {
-        const msgDiv = createMessageElement(`<p class="text-gray-800 leading-relaxed">${text}</p>`, false);
+        const msgDiv = createMessageElement(`<div class="bot-message-content text-gray-800 leading-relaxed">${text}</div>`, false);
         chatMessages.appendChild(msgDiv);
         msgDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
         updateChatPadding();
@@ -304,7 +329,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function displayBotMessage(content, type = 'text', imageUrl = null, sources = [], save = true) {
-        let html = `<p class="text-gray-800 leading-relaxed">${content}</p>`;
+        // Extract sources from content if present
+        let extractedSources = [];
+        const sourceRegex = /(?:Sources?|Références?)\s*:\s*([\s\S]*?)(?:\n\n|$)/i;
+        const match = content.match(sourceRegex);
+        if (match) {
+            const sourcesText = match[1];
+            extractedSources = sourcesText.split(/\n/).map(line => line.trim()).filter(line => line && (line.startsWith('http') || line.includes('://')));
+            content = content.replace(sourceRegex, '').trim();
+        }
+        // Merge with provided sources
+        sources = [...sources, ...extractedSources];
+
+        let html = `<div class="bot-message-content text-gray-800 leading-relaxed">${content}</div>`;
         if (type === 'image' && imageUrl) {
             html += `
                 <div class="mt-4 relative group rounded-lg overflow-hidden border border-border-color">
