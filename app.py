@@ -59,7 +59,8 @@ def generate_image(prompt: str):
                 "prompt": prompt,
                 "steps": IMAGE_API_STEPS
             },
-            headers={"Content-Type": "application/json"}
+            headers={"Content-Type": "application/json"},
+            timeout=30
         )
 
         if response.status_code != 200:
@@ -204,69 +205,75 @@ async def read_index():
 
 @app.post("/api/chat")
 async def chat(request: ChatRequest):
-    user_message = request.message
-    module = request.module.lower()
+    try:
+        user_message = request.message
+        module = request.module.lower()
 
-    if module == "smart_vision":
-        image_url = generate_image(user_message)
-        if image_url:
+        if module == "smart_vision":
+            image_url = generate_image(user_message)
+            if image_url:
+                return JSONResponse({
+                    "type": "image",
+                    "content": "Voici le schéma/image demandé :",
+                    "image_url": image_url
+                })
             return JSONResponse({
-                "type": "image",
-                "content": "Voici le schéma/image demandé :",
-                "image_url": image_url
+                "type": "text",
+                "content": "Je suis désolé, je n'ai pas pu générer l'image SMART-Vision."
             })
+
+        # 1. Détection d'intention (Image vs Texte)
+        intention = detect_intention(user_message)
+        
+        if intention == "IMAGE":
+            image_url = generate_image(user_message)
+            if image_url:
+                return JSONResponse({
+                    "type": "image",
+                    "content": "Voici le schéma/image demandé :",
+                    "image_url": image_url
+                })
+            else:
+                return JSONResponse({
+                    "type": "text",
+                    "content": "Je suis désolé, je n'ai pas pu générer l'image due à une erreur de l'API d'image."
+                })
+        else:
+            # 2B. Module 1: Génération de Texte (RAG Groq + Pinecone)
+            documents = search_pinecone(user_message)
+            try:
+                if documents:
+                    messages = build_rag_prompt(user_message, documents)
+                else:
+                    messages = [
+                        {"role": "system", "content": "Tu es l'assistant SMART-Energy, expert en énergie, solaire et consommation. "
+                            "Tu dois répondre en utilisant uniquement les informations dont tu disposes et, si possible, fournir une section 'Sources' avec les liens exacts. "
+                            "Si tu ne trouves pas l'information dans les documents, dis que l'information n'est pas disponible."},
+                        {"role": "user", "content": user_message}
+                    ]
+
+                response = groq_client.chat.completions.create(
+                    messages=messages,
+                    model=os.getenv("GROQ_MODEL", "llama-3.1-8b-instant"),
+                )
+                bot_reply = response.choices[0].message.content
+                result = {
+                    "type": "text",
+                    "content": bot_reply
+                }
+                if documents:
+                    result["sources"] = [doc["source"] for doc in documents if doc.get("source")]
+                return JSONResponse(result)
+            except Exception as e:
+                return JSONResponse({
+                    "type": "text",
+                    "content": f"Erreur lors de la communication avec Groq : {str(e)}"
+                })
+    except Exception as e:
         return JSONResponse({
             "type": "text",
-            "content": "Je suis désolé, je n'ai pas pu générer l'image SMART-Vision."
+            "content": f"Erreur serveur interne : {str(e)}"
         })
-
-    # 1. Détection d'intention (Image vs Texte)
-    intention = detect_intention(user_message)
-    
-    if intention == "IMAGE":
-        image_url = generate_image(user_message)
-        if image_url:
-            return JSONResponse({
-                "type": "image",
-                "content": "Voici le schéma/image demandé :",
-                "image_url": image_url
-            })
-        else:
-            return JSONResponse({
-                "type": "text",
-                "content": "Je suis désolé, je n'ai pas pu générer l'image due à une erreur de l'API d'image."
-            })
-    else:
-        # 2B. Module 1: Génération de Texte (RAG Groq + Pinecone)
-        documents = search_pinecone(user_message)
-        try:
-            if documents:
-                messages = build_rag_prompt(user_message, documents)
-            else:
-                messages = [
-                    {"role": "system", "content": "Tu es l'assistant SMART-Energy, expert en énergie, solaire et consommation. "
-                        "Tu dois répondre en utilisant uniquement les informations dont tu disposes et, si possible, fournir une section 'Sources' avec les liens exacts. "
-                        "Si tu ne trouves pas l'information dans les documents, dis que l'information n'est pas disponible."},
-                    {"role": "user", "content": user_message}
-                ]
-
-            response = groq_client.chat.completions.create(
-                messages=messages,
-                model=os.getenv("GROQ_MODEL", "llama-3.1-8b-instant"),
-            )
-            bot_reply = response.choices[0].message.content
-            result = {
-                "type": "text",
-                "content": bot_reply
-            }
-            if documents:
-                result["sources"] = [doc["source"] for doc in documents if doc.get("source")]
-            return JSONResponse(result)
-        except Exception as e:
-            return JSONResponse({
-                "type": "text",
-                "content": f"Erreur lors de la communication avec Groq : {str(e)}"
-            })
 
 if __name__ == "__main__":
     import uvicorn
