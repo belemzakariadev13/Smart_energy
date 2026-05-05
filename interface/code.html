@@ -60,7 +60,52 @@
       0%, 80%, 100% { opacity: 0.3; transform: translateY(0); }
       40% { opacity: 1; transform: translateY(-4px); }
     }
-    /* Styles for lists in bot messages */
+    .image-placeholder-card {
+      width: 100%;
+      min-height: 220px;
+      border: 1px dashed #d1d5db;
+      border-radius: 1.25rem;
+      background: linear-gradient(180deg, #f7f7f7 0%, #ffffff 100%);
+      display: grid;
+      place-items: center;
+      padding: 1.25rem;
+      position: relative;
+      overflow: hidden;
+    }
+    .image-placeholder-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 1rem;
+      background: radial-gradient(circle at top left, rgba(236,91,19,0.1), transparent 25%),
+                  linear-gradient(180deg, #ffffff 0%, #f3f4f6 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: inset 0 0 0 1px rgba(209,213,219,0.5);
+      position: relative;
+    }
+    .image-placeholder-grid {
+      position: absolute;
+      inset: 0;
+      background-image: linear-gradient(90deg, rgba(226,232,240,0.45) 1px, transparent 1px),
+                        linear-gradient(rgba(226,232,240,0.45) 1px, transparent 1px);
+      background-size: 26px 26px;
+      opacity: 0.65;
+      pointer-events: none;
+    }
+    .image-placeholder-frame {
+      position: relative;
+      z-index: 1;
+      width: 64px;
+      height: 64px;
+      border-radius: 1rem;
+      background: rgba(236,91,19,0.12);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(236,91,19,0.18);
+      box-shadow: 0 10px 30px rgba(15,23,42,0.04);
+    }
     .bot-message-content ul, .bot-message-content ol {
       margin-left: 1rem;
       margin-bottom: 1rem;
@@ -207,16 +252,33 @@ document.addEventListener('DOMContentLoaded', () => {
         return sessions.find((session) => session.id === currentSessionId) || sessions[0];
     }
 
+    function deleteSession(sessionId) {
+        const index = sessions.findIndex((session) => session.id === sessionId);
+        if (index === -1) return;
+        sessions.splice(index, 1);
+        if (currentSessionId === sessionId) {
+            currentSessionId = sessions.length ? sessions[0].id : null;
+        }
+        saveSessions();
+        renderHistory();
+        renderCurrentSession();
+    }
+
     function renderHistory() {
         historyList.innerHTML = '';
         sessions.forEach((session) => {
             const item = document.createElement('li');
             const isActive = session.id === currentSessionId;
             item.innerHTML = `
-                <a href="#" class="flex items-center gap-2 px-3 py-2 text-sm rounded-md transition-colors ${isActive ? 'bg-sidebar-hover text-primary font-semibold' : 'text-sidebar-text hover:bg-sidebar-hover'}">
-                    <span class="material-symbols-outlined text-gray-500 text-sm" data-icon="chat_bubble">chat_bubble</span>
-                    <span class="truncate">${session.title}</span>
-                </a>
+                <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-md ${isActive ? 'bg-sidebar-hover' : 'text-sidebar-text hover:bg-sidebar-hover'}">
+                    <a href="#" class="flex items-center gap-2 text-sm min-w-0 ${isActive ? 'text-primary font-semibold' : ''}">
+                        <span class="material-symbols-outlined text-gray-500 text-sm" data-icon="chat_bubble">chat_bubble</span>
+                        <span class="truncate min-w-0">${session.title}</span>
+                    </a>
+                    <button type="button" class="flex-shrink-0 p-1 text-gray-400 hover:text-red-500 rounded-md hover:bg-red-50 delete-session-btn" title="Supprimer la conversation">
+                        <span class="material-symbols-outlined text-[18px]">delete</span>
+                    </button>
+                </div>
             `;
             item.querySelector('a').addEventListener('click', (event) => {
                 event.preventDefault();
@@ -225,6 +287,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     renderHistory();
                     renderCurrentSession();
                 }
+            });
+            item.querySelector('.delete-session-btn').addEventListener('click', (event) => {
+                event.stopPropagation();
+                deleteSession(session.id);
             });
             historyList.appendChild(item);
         });
@@ -264,11 +330,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 <span class="material-symbols-outlined text-sm">bolt</span>
             </div>
             <div class="flex-1">
-                <div class="bg-transparent text-gray-800 p-4 rounded-xl border border-transparent max-w-[80%] shadow-none">
-                    <div class="typing-dots">
-                        <span></span>
-                        <span></span>
-                        <span></span>
+                <div class="image-placeholder-card max-w-[80%]">
+                    <div class="image-placeholder-inner">
+                        <div class="image-placeholder-grid"></div>
+                        <div class="image-placeholder-frame">
+                            <div class="typing-dots">
+                                <span></span>
+                                <span></span>
+                                <span></span>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -289,7 +360,7 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 displayBotMessage(
                     message.text,
-                    message.type || 'text',
+                    message.type || (message.imageUrl ? 'image' : 'text'),
                     message.imageUrl || null,
                     message.sources || [],
                     false
@@ -342,7 +413,7 @@ document.addEventListener('DOMContentLoaded', () => {
         sources = [...sources, ...extractedSources];
 
         let html = `<div class="bot-message-content text-gray-800 leading-relaxed">${content}</div>`;
-        if (type === 'image' && imageUrl) {
+        if ((type === 'image' || imageUrl) && imageUrl) {
             html += `
                 <div class="mt-4 relative group rounded-lg overflow-hidden border border-border-color">
                     <img src="${imageUrl}" alt="Generated Image" class="w-full h-auto" />
