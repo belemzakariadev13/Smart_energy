@@ -262,7 +262,13 @@ document.addEventListener('DOMContentLoaded', () => {
             if (message.role === 'user') {
                 displayUserMessage(message.text, false);
             } else {
-                displayBotMessage(message.text, message.type || 'text', message.imageUrl || null, false);
+                displayBotMessage(
+                    message.text,
+                    message.type || 'text',
+                    message.imageUrl || null,
+                    message.sources || [],
+                    false
+                );
             }
         });
     }

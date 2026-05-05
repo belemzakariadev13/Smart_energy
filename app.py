@@ -166,7 +166,9 @@ def build_rag_prompt(user_message: str, documents: list[dict]):
     system_prompt = (
         "Tu es l'assistant SMART-Energy, expert en énergie, solaire et consommation. "
         "Tu dois répondre en utilisant uniquement les informations trouvées dans les documents fournis. "
-        "Si l'information n'est pas dans les documents, réponds honnêtement que les données ne sont pas disponibles."
+        "Si l'information n'est pas dans les documents, réponds honnêtement que les données ne sont pas disponibles. "
+        "À la fin de ta réponse, ajoute impérativement une section 'Sources' avec la liste des URLs exactes utilisées. "
+        "N'écris pas de réponse sans sources si les documents en contiennent."
     )
 
     if documents:
@@ -242,7 +244,9 @@ async def chat(request: ChatRequest):
                 messages = build_rag_prompt(user_message, documents)
             else:
                 messages = [
-                    {"role": "system", "content": "Tu es l'assistant SMART-Energy, expert en énergie, solaire et consommation."},
+                    {"role": "system", "content": "Tu es l'assistant SMART-Energy, expert en énergie, solaire et consommation. "
+                        "Tu dois répondre en utilisant uniquement les informations dont tu disposes et, si possible, fournir une section 'Sources' avec les liens exacts. "
+                        "Si tu ne trouves pas l'information dans les documents, dis que l'information n'est pas disponible."},
                     {"role": "user", "content": user_message}
                 ]
 
