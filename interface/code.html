@@ -160,8 +160,9 @@
 <div class="relative">
 <select id="module-select" class="w-full appearance-none bg-sidebar-hover border-none text-sm text-sidebar-text py-2 pl-3 pr-8 rounded-md focus:ring-1 focus:ring-primary">
 <option value="smart_energy">SMART-Energy V2.1</option>
-<option value="smart_energy_fast">SMART-Energy Fast</option>
+    <option value="smart_energy_fast">SMART-Energy Signal</option>
 <option value="smart_vision">SMART-Vision</option>
+<!-- removed standalone Signal option; functionality moved under SMART-Energy Fast (renamed display) -->
 </select>
 <span class="material-symbols-outlined absolute right-2 top-2 text-gray-500 pointer-events-none" data-icon="expand_more">expand_more</span>
 </div>
@@ -197,6 +198,9 @@
 </button>
 </div>
 <div class="flex items-center gap-2">
+<button id="copy-signal-example-btn" class="hidden text-xs px-3 py-2 border border-gray-200 text-gray-600 hover:text-primary hover:border-primary rounded-lg transition-colors" title="Copier des données d'exemple Signal">
+                    Copier exemple data
+                </button>
 <button class="p-2 text-gray-400 hover:text-primary rounded-lg hover:bg-gray-50 transition-colors" title="Dictée vocale">
 <span class="material-symbols-outlined text-[20px]" data-icon="mic">mic</span>
 </button>
@@ -221,6 +225,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const newChatBtn = document.getElementById('new-chat-btn');
     const promptArea = document.getElementById('prompt-area');
     const moduleSelect = document.getElementById('module-select');
+    const copySignalExampleBtn = document.getElementById('copy-signal-example-btn');
+
+    const SIGNAL_SAMPLE_DATA = [
+        'timestamp: 2024-05-01 00:00:00, consommation_totale_kwh: 28.4',
+        'timestamp: 2024-05-02 00:00:00, consommation_totale_kwh: 27.9',
+        'timestamp: 2024-05-03 00:00:00, consommation_totale_kwh: 29.1',
+        'timestamp: 2024-05-04 00:00:00, consommation_totale_kwh: 30.2',
+        'timestamp: 2024-05-05 00:00:00, consommation_totale_kwh: 28.7',
+        'timestamp: 2024-05-06 00:00:00, consommation_totale_kwh: 27.5',
+        'timestamp: 2024-05-07 00:00:00, consommation_totale_kwh: 29.8',
+        'timestamp: 2024-05-08 00:00:00, consommation_totale_kwh: 30.4',
+        'timestamp: 2024-05-09 00:00:00, consommation_totale_kwh: 28.9',
+        'timestamp: 2024-05-10 00:00:00, consommation_totale_kwh: 27.8'
+    ].join('\n');
 
     const STORAGE_KEY = 'smart_energy_chat_sessions';
     let sessions = [];
@@ -455,6 +473,8 @@ document.addEventListener('DOMContentLoaded', () => {
     function updatePlaceholder() {
         if (moduleSelect.value === 'smart_vision') {
             chatInput.placeholder = "Entrez un prompt pour SMART-Vision (schéma, image, panneau solaire)...";
+        } else if (moduleSelect.value === 'smart_energy_fast') {
+            chatInput.placeholder = "Collez les données journalières (une ligne par jour): timestamp: 2024-05-01 00:00:00, consommation_totale_kwh: 28.4";
         } else {
             chatInput.placeholder = "Posez une question sur vos données énergétiques...";
         }
@@ -464,9 +484,30 @@ document.addEventListener('DOMContentLoaded', () => {
     const moduleTooltipText = document.getElementById('module-tooltip-text');
     const moduleDescriptions = {
         smart_energy: 'SMART-Energy V2.1 : recherche avancée et réponses RAG détaillées.',
-        smart_energy_fast: 'SMART-Energy Fast : réponses rapides pour diagnostics simples et questions générales.',
-        smart_vision: 'SMART-Vision : génération d’images et schémas à partir de prompts visuels.'
+        smart_energy_fast: 'SMART-Energy Signal : prévision 7 jours (collez des données journalières : une ligne par jour avec timestamp et consommation_totale_kwh).',
+        smart_vision: 'SMART-Vision : génération d’images et schémas à partir de prompts visuels.',
     };
+
+    function updateSignalExampleButtonVisibility() {
+        if (!copySignalExampleBtn) return;
+        const isSignalModule = moduleSelect.value === 'smart_energy_fast';
+        copySignalExampleBtn.classList.toggle('hidden', !isSignalModule);
+    }
+
+    async function handleCopySignalExample() {
+        if (moduleSelect.value !== 'smart_energy_fast') return;
+        chatInput.value = SIGNAL_SAMPLE_DATA;
+        chatInput.focus();
+        try {
+            await navigator.clipboard.writeText(SIGNAL_SAMPLE_DATA);
+            copySignalExampleBtn.textContent = 'Exemple copié';
+        } catch (error) {
+            copySignalExampleBtn.textContent = 'Exemple chargé';
+        }
+        setTimeout(() => {
+            copySignalExampleBtn.textContent = 'Copier exemple data';
+        }, 1800);
+    }
     let tooltipTimer = null;
 
     function showModuleTooltip() {
@@ -495,6 +536,36 @@ document.addEventListener('DOMContentLoaded', () => {
         loadingMsg.scrollIntoView({ behavior: 'smooth', block: 'end' });
 
         try {
+            // If user selected the signal-like module (now `smart_energy_fast` displayed as SMART-Energy Signal), call the forecast endpoint
+            if (moduleSelect.value === 'smart_energy_fast') {
+                const historique = parseSignalInput(text);
+                if (!historique.length) {
+                    chatMessages.removeChild(loadingMsg);
+                    displayBotMessage('Entrée invalide pour le module Signal. Utilisez des lignes: timestamp: ..., consommation_totale_kwh: ...', 'text');
+                    return;
+                }
+                const res = await fetch('/api/v1/forecast', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ historique: historique, horizon: 168 })
+                });
+                const data = await res.json();
+                chatMessages.removeChild(loadingMsg);
+                if (data.error) {
+                    displayBotMessage(`Erreur: ${data.error}`, 'text');
+                    return;
+                }
+                // build a friendly content summary including a few prediction points
+                let content = data.rag_summary || 'Prévision générée';
+                if (data.predictions && Array.isArray(data.predictions) && data.predictions.length) {
+                    const preview = data.predictions.slice(0, 6).map(p => `${p.ds} → ${Number(p.yhat).toFixed(2)} kWh`).join('\n');
+                    content += '\n\nExemples de prédictions:\n' + preview + (data.predictions.length > 6 ? '\n...' : '');
+                }
+                const imageUrl = data.courbe_base64 || null;
+                displayBotMessage(content, imageUrl ? 'image' : 'text', imageUrl, []);
+                return;
+            }
+
             const res = await fetch('/api/chat', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -510,11 +581,28 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function parseSignalInput(text) {
+        const lines = text.split(/\r?\n|;|\|/).map(l => l.trim()).filter(Boolean);
+        const out = [];
+        const re = /timestamp\s*:\s*([^,]+),?\s*consommation_totale_kwh\s*:\s*([\d.+-eE]+)/i;
+        for (const line of lines) {
+            const m = line.match(re);
+            if (m) {
+                out.push({ timestamp: m[1].trim(), consommation_totale_kwh: parseFloat(m[2]) });
+            }
+        }
+        return out;
+    }
+
     newChatBtn.addEventListener('click', createNewChat);
     sendBtn.addEventListener('click', handleSend);
+    if (copySignalExampleBtn) {
+        copySignalExampleBtn.addEventListener('click', handleCopySignalExample);
+    }
     moduleSelect.addEventListener('change', () => {
         updatePlaceholder();
         showModuleTooltip();
+        updateSignalExampleButtonVisibility();
     });
     chatInput.addEventListener('keypress', (e) => {
         if (e.key === 'Enter' && !e.shiftKey) {
@@ -525,6 +613,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     updatePlaceholder();
     showModuleTooltip();
+    updateSignalExampleButtonVisibility();
     loadSessions();
     renderHistory();
     renderCurrentSession();

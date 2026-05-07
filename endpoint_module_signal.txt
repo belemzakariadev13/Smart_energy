@@ -1,0 +1,46 @@
+Santé / test
+GET /
+Sert juste à vérifier que l’API répond.
+Prévision de consommation
+POST /api/v1/forecast
+C’est l’endpoint principal du modèle.
+Le front envoie l’historique de consommation de l’utilisateur, puis l’API entraîne Prophet à la volée et retourne la courbe sur 7 jours.
+Exemple de payload :
+{
+"historique": [
+{"timestamp": "2024-05-01 00:00:00", "consommation_totale_kwh": 1.2},
+{"timestamp": "2024-05-01 01:00:00", "consommation_totale_kwh": 0.9}
+],
+"horizon": 168
+}
+
+Réponse :
+
+rag_summary
+predictions
+courbe_base64
+Détection d’anomalies
+POST /api/v1/anomaly/{foyer_id}
+Sert à détecter surconsommation ou sous-consommation sur un foyer donné.
+Exemple de payload :
+{
+"real_time_data": [
+{"timestamp": "2024-05-01 12:00:00", "consommation_totale_kwh": 2.1},
+{"timestamp": "2024-05-01 13:00:00", "consommation_totale_kwh": 2.8}
+]
+}
+
+Réponse :
+
+rag_summary
+data
+URL si le Space est en ligne :
+
+base URL du Space Hugging Face
+puis ajouter les routes ci-dessus
+Si tu veux, je peux aussi te donner :
+
+les cURL exacts
+les exemples Postman
+ou un mini fichier OpenAPI / Swagger résumé pour le front.
+GPT-5.4 mini • 0.3x

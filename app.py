@@ -9,6 +9,16 @@ import requests
 from dotenv import load_dotenv
 from groq import Groq
 from pinecone import Pinecone
+import pandas as pd
+import matplotlib.pyplot as plt
+import io
+import base64
+
+try:
+    from prophet import Prophet
+    PROPHET_AVAILABLE = True
+except Exception:
+    PROPHET_AVAILABLE = False
 
 # Charger les variables d'environnement
 load_dotenv(dotenv_path='.env')
@@ -43,6 +53,15 @@ app.mount("/static", StaticFiles(directory="interface"), name="static")
 class ChatRequest(BaseModel):
     message: str
     module: str = "smart_energy"
+
+
+class ForecastRequest(BaseModel):
+    historique: list[dict]
+    horizon: int = 168
+
+
+class AnomalyRequest(BaseModel):
+    real_time_data: list[dict]
 
 def generate_image(prompt: str):
     """
@@ -97,6 +116,23 @@ def fallback_text_embedding(text: str, dimension: int = 384):
     if norm > 0:
         vector = [x / norm for x in vector]
     return vector
+
+
+def _plot_series_to_base64(history_df: pd.DataFrame, forecast_df: pd.DataFrame = None):
+    plt.switch_backend('Agg')
+    fig, ax = plt.subplots(figsize=(8, 3.5))
+    ax.plot(history_df['ds'], history_df['y'], label='historique')
+    if forecast_df is not None:
+        ax.plot(forecast_df['ds'], forecast_df['yhat'], label='prediction')
+    ax.set_xlabel('Date')
+    ax.set_ylabel('Consommation (kWh)')
+    ax.legend()
+    buf = io.BytesIO()
+    fig.tight_layout()
+    fig.savefig(buf, format='png')
+    plt.close(fig)
+    buf.seek(0)
+    return 'data:image/png;base64,' + base64.b64encode(buf.read()).decode('utf-8')
 
 
 def get_embeddings(text: str):
@@ -201,6 +237,97 @@ def detect_intention(message: str) -> str:
 async def read_index():
     with open("interface/code.html", "r", encoding="utf-8") as f:
         return HTMLResponse(content=f.read())
+
+
+@app.post('/api/v1/forecast')
+async def forecast(request: ForecastRequest):
+    try:
+        hist = request.historique or []
+        horizon = int(request.horizon or 168)
+        if not hist:
+            return JSONResponse({"error": "historique vide"}, status_code=400)
+
+        df = pd.DataFrame(hist)
+        # Normaliser noms
+        if 'timestamp' in df.columns:
+            df = df.rename(columns={'timestamp': 'ds'})
+        if 'consommation_totale_kwh' in df.columns:
+            df = df.rename(columns={'consommation_totale_kwh': 'y'})
+
+        df['ds'] = pd.to_datetime(df['ds'])
+        df = df.sort_values('ds')
+
+        forecast_df = None
+        if PROPHET_AVAILABLE:
+            try:
+                m = Prophet()
+                m.fit(df[['ds', 'y']])
+                future = m.make_future_dataframe(periods=horizon, freq='h')
+                fc = m.predict(future)
+                forecast_df = fc[['ds', 'yhat']].rename(columns={'yhat': 'yhat'})
+                # keep only future horizon for predictions
+                preds = forecast_df.tail(horizon)
+                predictions = [{'ds': str(r['ds']), 'yhat': float(r['yhat'])} for _, r in preds.iterrows()]
+            except Exception as e:
+                PROPHET_ERROR = str(e)
+                PROPHET_AVAILABLE_LOCAL = False
+        if forecast_df is None:
+            # fallback: use simple last value repeated or rolling mean
+            last = float(df['y'].iloc[-1])
+            idx = pd.date_range(start=df['ds'].iloc[-1] + pd.Timedelta(hours=1), periods=horizon, freq='h')
+            predictions = [{'ds': str(d), 'yhat': last} for d in idx]
+            forecast_df = pd.DataFrame({'ds': idx, 'yhat': [p['yhat'] for p in predictions]})
+
+        # generate plot base64
+        image_base64 = _plot_series_to_base64(df.rename(columns={'y': 'y'}), forecast_df.rename(columns={'yhat': 'yhat'}))
+
+        # simple rag_summary placeholder
+        rag_summary = "Prévision générée."
+
+        return JSONResponse({
+            'rag_summary': rag_summary,
+            'predictions': predictions,
+            'courbe_base64': image_base64
+        })
+    except Exception as e:
+        return JSONResponse({'error': str(e)}, status_code=500)
+
+
+@app.post('/api/v1/anomaly/{foyer_id}')
+async def anomaly(foyer_id: str, request: AnomalyRequest):
+    try:
+        data = request.real_time_data or []
+        if not data:
+            return JSONResponse({"error": "real_time_data vide"}, status_code=400)
+
+        df = pd.DataFrame(data)
+        if 'timestamp' in df.columns:
+            df = df.rename(columns={'timestamp': 'ds'})
+        if 'consommation_totale_kwh' in df.columns:
+            df = df.rename(columns={'consommation_totale_kwh': 'y'})
+        df['ds'] = pd.to_datetime(df['ds'])
+        df = df.sort_values('ds')
+
+        # detect anomalies via z-score
+        mean = df['y'].mean()
+        std = df['y'].std(ddof=0) if df['y'].std(ddof=0) > 0 else 1.0
+        df['z'] = (df['y'] - mean) / std
+        anomalies = []
+        for _, row in df.iterrows():
+            if abs(row['z']) > 2.5:
+                anomalies.append({'ds': str(row['ds']), 'y': float(row['y']), 'z': float(row['z'])})
+
+        rag_summary = 'Anomalies détectées' if anomalies else 'Aucune anomalie détectée'
+
+        return JSONResponse({
+            'rag_summary': rag_summary,
+            'data': {
+                'anomalies': anomalies,
+                'count': len(anomalies)
+            }
+        })
+    except Exception as e:
+        return JSONResponse({'error': str(e)}, status_code=500)
 
 @app.post("/api/chat")
 async def chat(request: ChatRequest):
